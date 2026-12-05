@@ -4,6 +4,13 @@ MCP server that lets an AI (or any MCP-compatible client) **interact with a live
 
 > **⚠️ Experimental.** Not all tools are extensively tested. Some can crash the Altium DelphiScript engine. See [Known limitations](#known-limitations) before using on any design you haven't backed up.
 
+## Fork 0.8.4
+
+This fork is based on [upstream 0.8.3](https://github.com/salitronic/eda-agent/releases/tag/v0.8.3). Its `main` branch contains the following Altium changes, verified on Altium Designer 24.0.1.36 with bridge script `2026.12.04.1`.
+
+- **On-demand bridge startup.** With the installed script project configured, `app_attach` or the first live Altium operation starts the bridge and waits for it to respond. See [Altium-side scripts](#altium-side-scripts) for setup.
+- **Native menu fallback.** `app_run_menu` continues to Altium's native commands when the bridge's built-in map misses. It reports `UNMAPPED_MENU_PATH` when neither lookup resolves the path. `Project | Component Links` opens the link editor and returns `awaiting_dialog` while it is open. See [upstream issue #535](https://github.com/salitronic/eda-agent/issues/535).
+
 ## Demo
 
 Claude Code with eda-agent designs a round 54 mm, 4-layer RGB LED display board in Altium Designer from a written spec to manufacturing files. It builds a project library from scratch, with a symbol, footprint, 3D model and part numbers for every part. It then draws the schematic, places 61 LEDs in rings, routes the USB pair at 90 ohms, pours stitched ground, gets DRC clean and writes the Gerbers, drill, BOM, pick-and-place and STEP files. A correction round follows: a review prompt lists issues from the first pass, and Claude reroutes the whole USB pair as a coupled differential pair, gives every part a realistic 3D model from its datasheet drawing and finishes the schematics with title blocks. The result would still get a manual tweaking pass before prototyping, but it is already at a very good stage.
@@ -89,7 +96,17 @@ The server picks a backend at startup (`EDA_AGENT_BACKEND`, default `altium`), s
 
 ## Installation
 
-From PyPI, into an environment of its own so its dependencies never clash with your other Python tools:
+Install this fork from GitHub into its own environment:
+
+```bash
+pipx install "git+https://github.com/TomBernoulli/eda-agent.git@main"
+```
+
+In an active virtual environment, use `python -m pip install "git+https://github.com/TomBernoulli/eda-agent.git@main"`. Run `eda-agent --version` to check the installed version. On Windows, install the matching [Altium-side scripts](#altium-side-scripts) from the same environment.
+
+### Upstream package on PyPI
+
+The upstream `eda-agent` package is published on PyPI. The fork is distributed from GitHub. To install the upstream package in its own environment:
 
 ```bash
 pipx install eda-agent
@@ -101,15 +118,7 @@ or `uv tool install eda-agent` with [uv](https://docs.astral.sh/uv/). Either put
 python -m pip install eda-agent
 ```
 
-That installs tagged releases. To run the latest commits on `main` instead, install from GitHub (no clone needed):
-
-```bash
-pipx install "git+https://github.com/salitronic/eda-agent"
-```
-
-or `python -m pip install "git+https://github.com/salitronic/eda-agent"`.
-
-Each copy looks for updates where it came from and, when there are some, says the command that upgrades it: `pipx upgrade eda-agent`, `uv tool upgrade eda-agent`, or `python -m pip install --upgrade` with the same source. A clone you install yourself is for working on eda-agent; see [Development](#development).
+For an editable install of the fork, see [Development](#development).
 
 Two optional parts are compiled, and come as ready-built wheels (no Rust needed): `eda-agent[route]` makes the board router's path search several times faster, and `eda-agent[render3d]` adds the path tracer for `pcb_render_3d`. Without them the same tools run on numpy and scipy.
 
@@ -187,7 +196,9 @@ The polling loop starts and your MCP client can drive Altium.
 
 ### Updating
 
-For as long as it runs, the server looks once an hour, in the background, whether this repository has new commits; the look is a cheap check that the branch has moved, and a full check follows only when it has. When there are new commits, the next tool reply says so and lists them, `app_ping` and `app_context` repeat it, and the assistant asks you before installing anything. A check that fails is reported once too. A copy installed with pip from this repository compares the commit it was installed from with the latest one; any other pip install compares its version with the one here. Either says how to upgrade. If you agree, for a clone, `server_update(apply=True)` fast-forwards it, reinstalls when the dependencies changed, copies the Altium scripts again when they changed and restarts the polling loop. Then reconnect the server (`/mcp` in Claude Code) to run the new Python. From a terminal, the same thing is:
+For a fork installed directly from GitHub with pipx, use `pipx upgrade eda-agent`. In a virtual environment, rerun the fork's [GitHub install command](#installation) with `--upgrade`. The package-level update check still uses the upstream endpoints. After upgrading, reinstall the matching Altium scripts and reconnect your MCP client.
+
+An editable clone checks its `origin/main` for updates and reports new commits in tool replies. On approval, `server_update(apply=True)` fast-forwards a clean checkout of `main`, reinstalls changed dependencies, copies changed Altium scripts and restarts the polling loop. Then reconnect the MCP client to load the new Python code. From a terminal:
 
 ```bash
 eda-agent update          # shows what is new, then asks
@@ -604,7 +615,7 @@ Coordinates throughout the API are in **mils** (1 mil = 0.0254 mm).
 To work on eda-agent, install a clone in editable mode, so the code you edit is the code that runs:
 
 ```bash
-git clone https://github.com/salitronic/eda-agent
+git clone https://github.com/TomBernoulli/eda-agent.git
 cd eda-agent
 python -m pip install -e ".[dev]"
 python -m pytest tests/ -q
