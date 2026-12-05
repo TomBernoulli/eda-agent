@@ -159,7 +159,16 @@ python -m eda_agent install-scripts
 
 Default destination: wherever Altium already loads the script project from (its Global Projects list, for every Altium version installed), or `%USERPROFILE%\EDA Agent\scripts\` the first time. Use `--dest PATH` to put it elsewhere; Altium still talks to the same workspace either way. `eda-agent health` reports a registration that points at a missing file.
 
-Register the script as a Global Project in Altium (once):
+For on-demand startup on Windows, set `EDA_AGENT_ALTIUM_SCRIPT_PROJECT` in
+the MCP client's server environment to the absolute path of the installed
+`Altium_API.PrjScr`. Open Altium as usual and call `app_attach` or any live
+Altium tool. The first such call starts the polling script if needed and waits
+for a reply before sending the design command. Subsequent calls use the same
+polling loop. `app_get_report` can check an existing connection without
+starting the script.
+
+For the manual **File → Run Script** route, register the script once as a
+Global Project:
 
 1. **Preferences** (the gear icon at the top right; **DXP → Preferences** before AD18) **→ Scripting System → Global Projects** → **Install from file**
 2. Select the `Altium_API.PrjScr` you just installed
@@ -389,7 +398,7 @@ A list given to `pcb_move_components` or `sch_place_components` (or as `items` t
 
 ### UI automation synthesises real keyboard and mouse input
 
-Most of this project talks to Altium through the scripting bridge, which addresses a window handle directly and cannot affect anything else. The `app_*` UI automation tools are different, and are used where Altium offers no other route: `application.execute_menu` reports success while invoking nothing, `GetMenu` returns 0 on Altium's DevExpress bars, and whole dialogs (Update From Libraries, Preferences, the wizards) have no scripting API at all.
+The scripting bridge is the first route. `app_run_menu` dispatches installed menu commands and reports a pending Component Links dialog when it can verify one. Use UI automation for custom menu entries and for reading or answering dialogs. Altium's DevExpress menu bar has no native Win32 menu handle.
 
 **Synthesised input is not addressed to a window.** `keybd_event` and `mouse_event` are delivered to whatever is active at the instant they fire, and a click lands on whatever is under the pointer. So these tools:
 
@@ -574,7 +583,7 @@ Workspace (used for IPC files between Python and Altium):
 
 - Default: `%USERPROFILE%\EDA Agent\workspace\`
 - Override: set `EDA_AGENT_WORKSPACE` environment variable
-- The DelphiScript side reads the resolved path from `C:\ProgramData\eda-agent\workspace-path.txt`, which Python writes at startup and on every `install-scripts` run
+- The DelphiScript side reads the resolved path from `C:\ProgramData\eda-agent\workspace-path.txt`. For a project-specific script installation, set `EDA_AGENT_POINTER_FILE` and `EDA_AGENT_WORKSPACE` in both the install command's environment and the MCP server's environment, then install to a separate directory with `install-scripts --dest`.
 
 UI automation (synthesised keyboard and mouse input, used for the parts of Altium with no scripting API):
 
@@ -641,7 +650,7 @@ At wheel build time `scripts/altium/` is copied into `src/eda_agent/scripts/` in
 
 **"Altium Designer is not running"**: open Altium before invoking MCP tools.
 
-**"Script not responding" / MCP tools time out**: confirm the script project is loaded and `StartMCPServer` is running. Re-launch it via **File > Run Script... > StartMCPServer > Run**. Check `%USERPROFILE%\EDA Agent\workspace\` is writable.
+**"Script not responding" / MCP tools time out**. Use `app_get_report` to check the bridge and workspace. With `EDA_AGENT_ALTIUM_SCRIPT_PROJECT` configured, retry `app_attach` once Altium is ready. The manual route is **File > Run Script... > StartMCPServer > Run**.
 
 **Altium error dialog "Undeclared identifier: ..." or "Could not convert variant..."**: a DelphiScript crash in one of the bridge handlers. In Altium's Script IDE toolbar, press the red **Stop** button (or **Run > Stop** / **Ctrl+F3**; use **Ctrl+Pause/Break** if the script is stuck in an infinite loop) to halt the debugger. Then re-launch the polling loop via **File > Run Script... > StartMCPServer > Run**. If the identifier is one the scripts themselves define, Altium is running an older compile of a unit: run `app_ping`, which names it in `stale_units`, then close the script project in the Projects panel (right-click `Altium_API.PrjScr`, **Close Project**), reopen it and run StartMCPServer. Otherwise report the identifier or error text as an issue.
 

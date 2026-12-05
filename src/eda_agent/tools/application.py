@@ -2,6 +2,7 @@
 # Copyright (c) 2026 George Saliba <george.saliba@salitronic.com>
 """Application-level tools for Altium Designer MCP Server."""
 
+import asyncio
 import functools
 import os
 import re
@@ -10,7 +11,7 @@ import unicodedata
 from typing import Any, Optional
 from .. import __version__ as _mcp_server_version
 from ..bridge import get_bridge, AltiumNotRunningError
-from ..bridge.exceptions import AltiumCommandError
+from ..bridge.exceptions import AltiumCommandError, AltiumTimeoutError
 from ..cli import get_bundled_scripts_path
 from .datasheet_hints import DATASHEET_RULES
 from ..atomicfile import replace_with_retry
@@ -442,15 +443,38 @@ async def _run_declared_menu(bridge, menu_path: str) -> dict:
     params = "|".join(p.strip() for p in item.params.split("|") if p.strip())
     params = "|".join("=".join(s.strip() for s in p.split("=", 1))
                       for p in params.split("|") if p)
-    result = await bridge.send_command_async(
-        "generic.run_process", {"process": item.command, "params": params})
+    component_links = (
+        item.command.casefold() == "workspacemanager:documentoptions"
+        and "action=componentlinking" in params.casefold().split("|")
+    )
+    if component_links and editor != "PCB":
+        return {"success": False, "dispatched": False, "error": "FOCUS_PCB_REQUIRED",
+                "menu_path": menu_path, "next_tool": "pcb_focus_board"}
     out = {"success": True, "dispatched": True, "outcome_verified": False,
            "menu_path": "|".join(item.path), "editor": editor,
            "command": item.command, "params": params,
-           "shortcut": item.shortcut or None,
-           "note": ("run through the command behind the menu item, with no "
-                    "menu walk; Altium does not report whether a process "
-                    "did anything, so read the result back")}
+           "shortcut": item.shortcut or None}
+    arguments = {"process": item.command, "params": params}
+    if component_links and active.get("file_path"):
+        arguments["target_document"] = active["file_path"]
+    try:
+        result = await bridge.send_command_async("generic.run_process", arguments)
+    except AltiumTimeoutError as exc:
+        details = exc.details or {}
+        report = details.get("dialogs") or {}
+        dialogs = report.get("dialogs") or []
+        if not (component_links and details.get("dialog_for_request")
+                and report.get("blocked") and len(dialogs) == 1):
+            raise
+        title = dialogs[0].get("title") or ""
+        if not title.casefold().startswith("edit component links"):
+            raise
+        return {**out, "status": "awaiting_dialog", "dialog_title": title,
+                "next_tool": "app_list_open_dialogs"}
+    if isinstance(result, dict) and result.get("success") is False:
+        return result
+    out["note"] = ("Altium does not report whether a dispatched process "
+                   "took effect. Read the result back.")
     if isinstance(result, dict):
         out["bridge"] = result
     return out
@@ -705,30 +729,40 @@ def register_application_tools(mcp):
 
     @mcp.tool()
     async def app_attach() -> dict[str, Any]:
-        """Connect to a running Altium Designer instance.
+        """Connect to a running Altium Designer instance and verify the bridge.
 
-        This verifies Altium is running and the polling script is responding.
-        The Altium_API.PrjScr script must be running (StartMCPServer) in Altium.
+        When EDA_AGENT_ALTIUM_SCRIPT_PROJECT is configured, starts that
+        polling script on demand. Open Altium before calling this tool.
 
         Returns:
             Dictionary with attachment status
         """
         bridge = get_bridge()
         try:
-            bridge.attach()
-            script_loaded = bridge.ping()
+            await asyncio.to_thread(bridge.attach)
+            script_loaded = await asyncio.to_thread(bridge.ping)
             return _with_session_reminder({
-                "attached": True,
+                "attached": script_loaded,
                 "script_loaded": script_loaded,
                 "message": "Connected to Altium Designer, script is responding"
                 if script_loaded
-                else "Altium is running but script is not responding. Run StartMCPServer in Altium_API.PrjScr.",
+                else ("The Altium bridge is not responding. Set "
+                      "EDA_AGENT_ALTIUM_SCRIPT_PROJECT for on-demand startup "
+                      "or run StartMCPServer in Altium."),
             })
         except AltiumNotRunningError as e:
             return _with_session_reminder({
                 "attached": False,
                 "script_loaded": False,
                 "message": str(e),
+            })
+        except AltiumCommandError as e:
+            return _with_session_reminder({
+                "attached": False,
+                "script_loaded": False,
+                "error": e.code,
+                "message": str(e),
+                "details": e.details,
             })
 
     @mcp.tool()
@@ -1089,8 +1123,7 @@ def register_application_tools(mcp):
         While the loop runs it holds Altium's scripting engine, so some of
         Altium's own script-backed commands may not respond. This saves
         edited and modified documents, leaves clean ones alone, and stops
-        the loop. Afterwards the user must run StartMCPServer again (File
-        > Run Script) before any more tools work, so detach only when done.
+        the loop. A later live request can start a configured bridge again.
 
         Returns:
             attached False always; stopped True only when Altium answered
@@ -1809,32 +1842,30 @@ def register_application_tools(mcp):
 
     @mcp.tool()
     async def app_run_menu(menu_path: str) -> dict[str, Any]:
-        """Dispatch a menu command by path. DISPATCH IS NOT EXECUTION:
-        Altium accepts an unknown or unavailable process in silence, so
-        the reply says ``dispatched`` with ``outcome_verified: false``.
-        Use ``app_click_menu`` when the command must actually run; it
-        clicks the real menu and fails on a path that does not exist.
+        """Dispatch a menu command by path using the focused editor.
 
-        Any path in the focused editor's menu bar works, in English or
-        in any language Altium ships: it is looked up in Altium's own
-        menu definitions (``app_find_menu_command`` searches them) and
-        the command behind it is run, with no menu walk and no focus
-        taken. The reply names the ``command`` and ``params`` used. A
-        path the install does not declare is refused with
-        UNMAPPED_MENU_PATH and the nearest matches.
+        Resolves built-in paths and Altium's installed menu definitions,
+        including translated captions. Use app_find_menu_command to search.
+        UNMAPPED_MENU_PATH includes nearby matches. Use app_click_menu for
+        a custom menu path visible in Altium.
+
+        For Component Links, focus the intended PCB and run
+        Project|Component Links. An awaiting_dialog result confirms that
+        the dialog opened. Use app_list_open_dialogs to inspect it before
+        applying an update.
 
         Args:
             menu_path: Menu path using pipe separators (e.g., "File|Save All")
 
         Returns:
-            Dictionary with dispatched, outcome_verified (always false),
-            menu_path, and the process used. A reply the bridge could not
-            parse is reported as a failure, not smoothed into a success.
+            Dictionary with dispatched, outcome_verified, menu_path, and
+            the process used. Verify the effect before repeating a command.
         """
         bridge = get_bridge()
         try:
             result = await bridge.send_command_async(
-                "application.execute_menu", {"menu_path": menu_path}
+                "application.execute_menu",
+                {"menu_path": menu_path, "resolve_native_menu": True},
             )
         except AltiumCommandError as exc:
             if getattr(exc, "code", "") != "UNMAPPED_MENU_PATH":
@@ -1848,6 +1879,8 @@ def register_application_tools(mcp):
         # into a success outright. Both manufactured the one fact this
         # tool has no way to establish.
         if isinstance(result, dict):
+            if result.get("status") == "resolve_native_menu":
+                return await _run_declared_menu(bridge, menu_path)
             return result
         return {
             "success": False,

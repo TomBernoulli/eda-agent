@@ -557,26 +557,17 @@ Begin
         ProcessName := 'Client:ManagePluginsAndUpdates'
     Else
     Begin
-        { Unmapped path. The old fallback passed the whole pipe-separated
-          path to Client:RunMenu as a MenuID, which is not what a MenuID
-          is. It reported success, and MEASURED 2026-08-17,
-          Tools|Update From Libraries returned in 0.11s having opened
-          nothing.
-
-          So this branch is not merely unverifiable, it is known not to
-          work, and a success here is a claim contradicted by the
-          measurement in the line above it. It refuses instead. That
-          only became the better answer once app_click_menu existed:
-          it drives the real menu bar, so it reaches the arbitrary
-          paths this branch was invented to guess at, and says what
-          the menu actually contained when an item is missing. }
+        { New clients can resolve a mapping miss from the editor's menu
+          resources. Older clients need the original error code to do so. }
+        If LowerCase(ExtractJsonValue(Params, 'resolve_native_menu')) = 'true' Then
+        Begin
+            Result := BuildSuccessResponse(RequestId,
+                '{"status":"resolve_native_menu","dispatched":false}');
+            Exit;
+        End;
         Result := BuildErrorResponse(RequestId, 'UNMAPPED_MENU_PATH',
-            'This path is not one the bridge maps to a process, and the '
-            + 'old fallback that guessed a MenuID from it was measured '
-            + 'opening nothing while reporting success. Call '
-            + 'app_click_menu with the same path: it drives the real '
-            + 'menu bar, so it works for any item and tells you what '
-            + 'the menu held when the item is not there.');
+            'The bridge has no built-in mapping for this menu path. '
+            + 'Use app_click_menu for a path visible in the menu bar.');
         Exit;
     End;
 
