@@ -167,6 +167,11 @@ for a reply before sending the design command. Subsequent calls use the same
 polling loop. `app_get_report` can check an existing connection without
 starting the script.
 
+If Altium already has an EDA Agent script project registered, deploy the
+scripts to that directory or replace the old Global Projects entry before
+switching the configured path. Altium can otherwise load the registered
+copy when asked to run another.
+
 For the manual **File → Run Script** route, register the script once as a
 Global Project:
 

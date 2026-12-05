@@ -36,6 +36,7 @@ def cold(tmp_path, monkeypatch):
     monkeypatch.setattr(windows, "visible_main_frames", lambda _: [123])
     monkeypatch.setattr(windows, "is_blocked", lambda _: state.blocked)
     monkeypatch.setattr(script_crash, "another_call_running", lambda _: False)
+    monkeypatch.setattr(cli, "registered_script_projects", lambda: [])
     monkeypatch.setattr(cli, "_reshow_hidden_frames", lambda *_: [])
     monkeypatch.setattr(altium_startup.subprocess, "Popen",
                         lambda command, **_: state.launched.append(command) or object())
@@ -86,6 +87,16 @@ def test_ambiguous_altium_is_never_chosen(cold):
         None, [], "ambiguous", "Two Altium windows are open.")
     with pytest.raises(AltiumCommandError, match="Two Altium windows"):
         altium_startup.ensure_started(cold.bridge, cold.project)
+    assert cold.launched == []
+
+
+def test_another_registered_copy_is_not_started(cold, monkeypatch):
+    installed = cold.project.parent / "other" / "Altium_API.PrjScr"
+    monkeypatch.setattr(cli, "registered_script_projects",
+                        lambda: [{"path": str(installed), "exists": True}])
+    with pytest.raises(AltiumCommandError) as error:
+        altium_startup.ensure_started(cold.bridge, cold.project)
+    assert error.value.code == "ALTIUM_SCRIPT_PROJECT_CONFLICT"
     assert cold.launched == []
 
 

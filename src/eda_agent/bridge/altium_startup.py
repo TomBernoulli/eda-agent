@@ -18,7 +18,7 @@ def ensure_started(bridge, project: Path) -> None:
 
     from .altium_bridge import _CALL, maintenance_in_progress
     from .script_crash import another_call_running
-    from ..cli import relaunch_command, _reshow_hidden_frames
+    from ..cli import registered_script_projects, relaunch_command, _reshow_hidden_frames
     from ..ui import windows
 
     manager = bridge.process_manager
@@ -40,6 +40,15 @@ def ensure_started(bridge, project: Path) -> None:
         raise AltiumCommandError(
             "The running Altium executable could not be identified.",
             code="ALTIUM_START_TARGET_UNAVAILABLE")
+    registered = {Path(entry["path"]).resolve() for entry in registered_script_projects()
+                  if entry["exists"]}
+    if registered and project not in registered:
+        raise AltiumCommandError(
+            "Altium has another EDA Agent script project registered. Install this "
+            "version in the registered directory, or replace the old Global Projects entry.",
+            code="ALTIUM_SCRIPT_PROJECT_CONFLICT",
+            details={"configured_project": str(project),
+                     "registered_projects": sorted(map(str, registered))})
 
     # One startup per Altium process, even when two MCP servers share it.
     mutex = win32event.CreateMutex(None, False, f"Local\\EDAAgentStartup-{pid}")
