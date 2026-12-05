@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 George Saliba <george.saliba@salitronic.com>
 # Copyright (c) 2026 eda-agent contributors
 """Menu lookup fallbacks, dispatch results, and modal ownership."""
 

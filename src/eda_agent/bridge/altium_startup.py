@@ -1,16 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 George Saliba <george.saliba@salitronic.com>
 # Copyright (c) 2026 eda-agent contributors
 """On-demand startup of the polling script in an already open Altium."""
 
 from pathlib import Path
 import subprocess
 import threading
+import time
 
 from .exceptions import AltiumCommandError, AltiumTimeoutError
 from ..noconsole import no_window
 
 
 STARTUP_SECONDS = 25
+
+
+def _last_session_start(workspace: Path) -> bytes | None:
+    try:
+        with (workspace / "activity.log").open("rb") as log:
+            end = log.seek(0, 2)
+            log.seek(max(0, end - 8192))
+            return next((line for line in reversed(log.read().splitlines())
+                         if b",_session_start," in line), None)
+    except OSError:
+        return None
 
 
 def ensure_started(bridge, project: Path) -> None:
@@ -75,6 +88,7 @@ def ensure_started(bridge, project: Path) -> None:
 
         # The new script reads the workspace pointer when it starts.
         bridge.ensure_workspace()
+        previous_start = _last_session_start(workspace)
         try:
             launcher = subprocess.Popen(
                 relaunch_command(selection.process.exe_path, str(project)),
@@ -84,9 +98,23 @@ def ensure_started(bridge, project: Path) -> None:
                                      code="ALTIUM_START_FAILED") from exc
         threading.Thread(target=_reshow_hidden_frames, args=(launcher, frames),
                          name="altium-startup-window", daemon=True).start()
+
+        # The window can appear before the new script is ready.
+        # StartMCPPump records its session only after purging old requests.
+        deadline = time.monotonic() + STARTUP_SECONDS
+        while True:
+            ready = _last_session_start(workspace)
+            if ready is not None and ready != previous_start:
+                break
+            if time.monotonic() >= deadline:
+                raise AltiumCommandError(
+                    "The bridge did not become ready. Use app_list_open_dialogs "
+                    "to check Altium for a startup error.",
+                    code="ALTIUM_START_FAILED")
+            time.sleep(0.1)
         _CALL.startup_probe = True
         try:
-            info = bridge._execute_command("application.ping", {}, STARTUP_SECONDS)
+            info = bridge._execute_command("application.ping", {}, 5.0)
         except AltiumTimeoutError as exc:
             raise AltiumCommandError(
                 "The Altium bridge did not answer after starting. "

@@ -445,7 +445,7 @@ app_ping
 ```
 
 Expect `altium_script_version` = `2026.12.04.1`, `version_match` =
-`true`, and `mcp_server_version` = `0.8.3`.
+`true`, and `mcp_server_version` = `0.8.4` for this fork.
 
 Those are two different versions and they fail differently.
 `altium_script_version` is the Pascal that Altium compiled;

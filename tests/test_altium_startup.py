@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 George Saliba <george.saliba@salitronic.com>
 # Copyright (c) 2026 eda-agent contributors
 """The first IPC command starts only the intended, idle Altium process."""
 
@@ -26,10 +27,25 @@ def cold(tmp_path, monkeypatch):
     exe = tmp_path / "X2.exe"
     exe.touch()
     process = process_manager.AltiumProcessInfo(pid=549001, name=exe.name, exe_path=str(exe))
-    state = SimpleNamespace(launched=[], running=False, blocked=False, events=[])
+    state = SimpleNamespace(launched=[], running=False, checks_until_ready=0,
+                            blocked=False, events=[])
+
+    def form_owners(*_):
+        if state.launched or state.running:
+            return {process.pid}
+        return set()
+
+    def session_start(_):
+        if not state.launched:
+            return b"previous_session"
+        if state.checks_until_ready:
+            state.checks_until_ready -= 1
+            return b"previous_session"
+        return b"new_session"
+
     manager = SimpleNamespace(
         STATUS_FORM_TITLE="EDA Agent MCP",
-        _window_owner_pids=lambda *_: {process.pid} if state.running else set(),
+        _window_owner_pids=form_owners,
         select_altium_process=lambda: process_manager.AltiumSelection(
             process, [process], "only_candidate"),
     )
@@ -37,12 +53,14 @@ def cold(tmp_path, monkeypatch):
     monkeypatch.setattr(windows, "is_blocked", lambda _: state.blocked)
     monkeypatch.setattr(script_crash, "another_call_running", lambda _: False)
     monkeypatch.setattr(cli, "registered_script_projects", lambda: [])
+    monkeypatch.setattr(altium_startup, "_last_session_start", session_start)
     monkeypatch.setattr(cli, "_reshow_hidden_frames", lambda *_: [])
     monkeypatch.setattr(altium_startup.subprocess, "Popen",
                         lambda command, **_: state.launched.append(command) or object())
 
     def execute(command, params, timeout):
         assert command == "application.ping" and params == {}
+        assert state.checks_until_ready == 0
         assert state.events == ["prepare_workspace"]
         assert state.launched == [cli.relaunch_command(str(exe), str(project))]
         state.events.append("ping")
@@ -66,6 +84,12 @@ def test_two_clients_only_start_once(cold):
             result.result(timeout=10)
     assert cold.events == ["prepare_workspace", "ping"]
     assert len(cold.launched) == 1
+
+
+def test_startup_waits_for_a_new_session_before_ping(cold):
+    cold.checks_until_ready = 2
+    altium_startup.ensure_started(cold.bridge, cold.project)
+    assert cold.events == ["prepare_workspace", "ping"]
 
 
 def test_existing_bridge_is_reused(cold):
