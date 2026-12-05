@@ -4,6 +4,43 @@ MCP server that lets an AI (or any MCP-compatible client) **interact with a live
 
 > **⚠️ Experimental.** Not all tools are extensively tested. Some can crash the Altium DelphiScript engine. See [Known limitations](#known-limitations) before using on any design you haven't backed up.
 
+## Fork 0.8.5
+
+Validated on Altium Designer `24.0.1.36` on 2026-12-05. The MCP package is
+`0.8.5` and the status window displays DelphiScript bridge `2026.12.05.2`.
+Run `eda-agent install-scripts --force` after updating the package, then
+reconnect to Altium and use `app_ping` to check the loaded bridge and its path.
+
+- The language button sits between the bridge version and Help. It cycles
+  **Follow Altium → 简体中文 → English → Follow Altium**. The button shows
+  `Auto` or `跟随` in follow mode. Captions and tooltips update immediately,
+  preserving the current tab, connection, log and filters. Reopening the
+  window restores follow mode.
+- On demand, the bridge reads **Preferences → System → General → Localization**
+  as the status window opens. Altium prompts for an application restart after
+  changes to **Use localized resources**.
+  It uses English when localized resources are disabled or the detected locale is
+  unsupported or unreadable. With Simplified Chinese resources installed, an
+  enabled Chinese Altium locale selects Simplified Chinese. Conflicting installed
+  profiles fall back to English. MCP identifiers, file paths and version strings
+  retain their original values.
+- Pause suspends processing and the idle countdown. Renew resets the full idle
+  countdown. Saving on permits bridge commands to save when requested. The window's
+  Detach button stops the bridge and leaves unsaved edits open in Altium.
+- The Log tab's sponsorship note has a keyboard-focusable **×**. Dismissing it
+  expands the log immediately. The dismissal persists across tab changes,
+  language changes and resizing until the window closes.
+- The window has a minimum size of 500 × 440 at the design DPI. Wider windows give
+  the statistics, controls, filters, tabs and settings more room. Taller windows
+  expand the active tab. The Config tab retains its vertical scrollbar.
+
+The live check covered both localization settings, the manual language cycle,
+mouse and keyboard dismissal, dragging to resize, minimum size, maximize and
+restore, log and settings scrolling, and Help opening the local window and
+settings guide. Detach closed the window and stopped IPC responses. `app_attach`
+started a fresh bridge, and `app_ping` and `app_get_report` confirmed recovery.
+The fork ships through GitHub `main` and the `v0.8.5` tag.
+
 ## Fork 0.8.4
 
 This fork is based on [upstream 0.8.3](https://github.com/salitronic/eda-agent/releases/tag/v0.8.3). Its `main` branch contains the following Altium changes, verified on Altium Designer 24.0.1.36 with bridge script `2026.12.04.1`.

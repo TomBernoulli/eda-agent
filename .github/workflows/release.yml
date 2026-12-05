@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build:
+    # Fork tags identify Git commits; only the upstream repo publishes packages.
+    if: github.repository == 'salitronic/eda-agent'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

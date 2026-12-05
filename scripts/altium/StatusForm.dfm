@@ -1,14 +1,14 @@
 object StatusForm: TStatusForm
   Left = 200
   Top = 200
-  BorderIcons = [biSystemMenu, biMinimize]
+  BorderIcons = [biSystemMenu, biMinimize, biMaximize]
   BorderStyle = bsSizeable
   Caption = 'EDA Agent MCP'
-  ClientHeight = 600
-  ClientWidth = 380
+  ClientHeight = 640
+  ClientWidth = 520
   Color = $00353535
-  Constraints.MinHeight = 400
-  Constraints.MinWidth = 396
+  Constraints.MinHeight = 440
+  Constraints.MinWidth = 500
   Font.Charset = DEFAULT_CHARSET
   Font.Color = $00E5E5E5
   Font.Height = -11
@@ -21,6 +21,7 @@ object StatusForm: TStatusForm
   PixelsPerInch = 96
   TextHeight = 13
   OnClose = StatusFormClose
+  OnResize = StatusFormResize
   object pnl_Header: TPanel
     Left = 0
     Top = 0
@@ -103,6 +104,15 @@ object StatusForm: TStatusForm
       Font.Style = []
       ParentFont = False
     end
+    object btn_Language: TButton
+      Left = 282
+      Top = 2
+      Width = 46
+      Height = 22
+      Caption = 'Auto'
+      TabOrder = 2
+      OnClick = btn_LanguageClick
+    end
     object btn_Help: TPanel
       Left = 330
       Top = 3
@@ -132,6 +142,7 @@ object StatusForm: TStatusForm
     Align = alTop
     BevelOuter = bvNone
     Color = $00353535
+    OnResize = pnl_KPIsResize
     object pnl_K1: TPanel
       Left = 8
       Top = 8
@@ -320,6 +331,7 @@ object StatusForm: TStatusForm
     Align = alTop
     BevelOuter = bvNone
     Color = $00353535
+    OnResize = pnl_ControlsResize
     object btn_OpenWeb: TPanel
       Left = 8
       Top = 4
@@ -664,6 +676,7 @@ object StatusForm: TStatusForm
     Align = alTop
     BevelOuter = bvNone
     Color = $00404040
+    OnResize = pnl_TabBarResize
     object tab_Log: TPanel
       Left = 4
       Top = 2
@@ -742,39 +755,19 @@ object StatusForm: TStatusForm
       Font.Style = []
       ParentFont = False
     end
-    object btn_SponsorHeart: TPanel
-      Left = 318
-      Top = 3
-      Width = 22
-      Height = 18
-      BevelOuter = bvNone
-      Caption = #57355
-      Color = $00404040
-      Cursor = crHandPoint
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = $00AA4AEA
-      Font.Height = -11
-      Font.Name = 'Segoe MDL2 Assets'
-      Font.Style = []
-      ParentFont = False
-      TabOrder = 4
-      OnClick = btn_SponsorClick
-      OnMouseEnter = btn_SponsorHeartEnter
-      OnMouseLeave = btn_SponsorHeartLeave
-    end
     object btn_CopyLog: TPanel
       Left = 344
       Top = 3
-      Width = 28
+      Width = 42
       Height = 18
       BevelOuter = bvNone
-      Caption = #59592
+      Caption = 'Copy'
       Color = $00545454
       Cursor = crHandPoint
       Font.Charset = DEFAULT_CHARSET
       Font.Color = $00E5E5E5
       Font.Height = -12
-      Font.Name = 'Segoe MDL2 Assets'
+      Font.Name = 'Segoe UI'
       Font.Style = []
       ParentFont = False
       TabOrder = 2
@@ -827,6 +820,7 @@ object StatusForm: TStatusForm
     Align = alBottom
     BevelOuter = bvNone
     Color = $00342834
+    OnResize = pnl_SponsorResize
     TabOrder = 5
     Visible = False
     object pnl_SponsorEdge: TPanel
@@ -857,7 +851,7 @@ object StatusForm: TStatusForm
     object lbl_SponsorTitle: TLabel
       Left = 42
       Top = 6
-      Width = 234
+      Width = 316
       Height = 16
       AutoSize = False
       Caption = 'Finding eda-agent useful?'
@@ -872,7 +866,7 @@ object StatusForm: TStatusForm
     object lbl_Sponsor: TLabel
       Left = 42
       Top = 22
-      Width = 234
+      Width = 316
       Height = 44
       AutoSize = False
       Caption = 'Building it takes many hours of development and testing. Sponsoring helps fund new features and ongoing maintenance.'
@@ -885,45 +879,14 @@ object StatusForm: TStatusForm
       Transparent = True
       WordWrap = True
     end
-    object btn_Sponsor: TPanel
-      Left = 282
-      Top = 23
-      Width = 66
-      Height = 22
-      BevelOuter = bvNone
-      Caption = 'Sponsor'
-      Color = $006E3A8A
-      Cursor = crHandPoint
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = $00FFFFFF
-      Font.Height = -11
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-      TabOrder = 1
-      OnClick = btn_SponsorClick
-      OnMouseEnter = btn_SponsorEnter
-      OnMouseLeave = btn_SponsorLeave
-    end
-    object btn_SponsorClose: TPanel
-      Left = 356
-      Top = 3
-      Width = 20
-      Height = 18
-      BevelOuter = bvNone
-      Caption = #59153
-      Color = $00342834
-      Cursor = crHandPoint
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = $00808080
-      Font.Height = -8
-      Font.Name = 'Segoe MDL2 Assets'
-      Font.Style = []
-      ParentFont = False
-      TabOrder = 2
+    object btn_SponsorClose: TButton
+      Left = 352
+      Top = 4
+      Width = 22
+      Height = 21
+      Caption = #215
+      TabOrder = 0
       OnClick = btn_SponsorCloseClick
-      OnMouseEnter = btn_SponsorCloseEnter
-      OnMouseLeave = btn_SponsorCloseLeave
     end
   end
   object pnl_Config: TPanel
@@ -947,6 +910,7 @@ object StatusForm: TStatusForm
       ParentColor = False
       HorzScrollBar.Visible = False
       VertScrollBar.Tracking = True
+      OnResize = scr_ConfigResize
       TabOrder = 0
       object lbl_CfgGrpPerm: TLabel
         Left = 12
@@ -2348,10 +2312,11 @@ object StatusForm: TStatusForm
     Align = alBottom
     BevelOuter = bvNone
     Color = $00404040
+    OnResize = pnl_FooterResize
     object lbl_FooterHint: TLabel
       Left = 8
       Top = 5
-      Width = 60
+      Width = 70
       Height = 14
       AutoSize = False
       Caption = 'Standalone:'
@@ -2363,9 +2328,9 @@ object StatusForm: TStatusForm
       ParentFont = False
     end
     object lbl_LaunchCmd: TLabel
-      Left = 68
+      Left = 78
       Top = 5
-      Width = 272
+      Width = 262
       Height = 14
       AutoSize = False
       EllipsisPosition = epEndEllipsis
@@ -2380,16 +2345,16 @@ object StatusForm: TStatusForm
     object btn_CopyCmd: TPanel
       Left = 344
       Top = 3
-      Width = 28
+      Width = 42
       Height = 18
       BevelOuter = bvNone
-      Caption = #59592
+      Caption = 'Copy'
       Color = $00545454
       Cursor = crHandPoint
       Font.Charset = DEFAULT_CHARSET
       Font.Color = $00E5E5E5
       Font.Height = -12
-      Font.Name = 'Segoe MDL2 Assets'
+      Font.Name = 'Segoe UI'
       Font.Style = []
       ParentFont = False
       TabOrder = 0
